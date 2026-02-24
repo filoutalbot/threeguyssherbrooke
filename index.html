@@ -1187,8 +1187,11 @@
                 <div style="display: grid; grid-template-columns: 1fr 350px; gap: 30px;">
                     <div>
                         <div class="input-group">
-                            <label>Saisir Nom Client RP (Facultatif)</label>
-                            <input type="text" id="store-client-name" placeholder="Ex: Jean Tremblay">
+                            <label>Sélectionner le Client</label>
+                            <select id="store-client-id">
+                                <option value="">-- Client Passage (Sans points) --</option>
+                                ${state.users.map(u => `<option value="${u.id}">${u.name} (${u.points} pts)</option>`).join('')}
+                            </select>
                         </div>
                         
                         ${categories.map(cat => `
@@ -1418,13 +1421,23 @@
 
         function processStoreOrder() {
             if (state.cart.length === 0) return notify("Le panier est vide !");
-            const name = document.getElementById('store-client-name').value || "Client Magasin";
+            const clientId = document.getElementById('store-client-id').value;
             const total = state.cart.reduce((s, i) => s + i.price, 0);
+
+            let clientName = "Client Passage";
+            let targetUser = null;
+
+            if (clientId) {
+                targetUser = state.users.find(u => u.id == clientId);
+                if (targetUser) {
+                    clientName = targetUser.name;
+                }
+            }
 
             const newOrder = {
                 id: Date.now(),
-                clientId: null,
-                clientName: name,
+                clientId: targetUser ? targetUser.id : null,
+                clientName: clientName,
                 items: [...state.cart],
                 total: total,
                 status: 'PAYE',
@@ -1434,18 +1447,19 @@
             state.orders.push(newOrder);
             state.stats.totalRevenue += total;
             state.stats.totalOrders += 1;
-            state.cart = [];
 
-            // If it matches a register user name exactly, give them points
-            const existingClient = state.users.find(u => u.name.toLowerCase() === name.toLowerCase());
-            if (existingClient) {
-                existingClient.points += 10;
-                existingClient.totalSpent += total;
-                existingClient.history.push(newOrder);
+            // Add points if client selected
+            if (targetUser) {
+                targetUser.points = (targetUser.points || 0) + 10;
+                targetUser.totalSpent = (targetUser.totalSpent || 0) + total;
+                targetUser.history.push(newOrder);
+                notify(`Paiement encaissé ! +10 pts pour ${targetUser.name}`);
+            } else {
+                notify("Paiement encaissé !");
             }
 
+            state.cart = [];
             saveState();
-            notify("Paiement encaissé !");
             renderView();
         }
 
